@@ -169,14 +169,26 @@ else
   (uptime - start_seconds).to_i.clamp(0, Float::INFINITY).to_i
 end
 
-def register_session(card_key, pid, log_file: nil, message_id: nil, channel_id: nil, supersede_key: nil, draft_files: nil, agent_name: nil)
+def register_session(card_key, pid, log_file: nil, message_id: nil, channel_id: nil, supersede_key: nil, draft_files: nil,
+                     agent_name: nil, title: nil)
   ACTIVE_SESSIONS_MUTEX.synchronize do
     ACTIVE_SESSIONS[card_key] = {
       pid: pid, started_at: Time.now, log_file: log_file,
       message_id: message_id, channel_id: channel_id, supersede_key: supersede_key,
-      draft_files: draft_files, agent_name: agent_name
+      draft_files: draft_files, agent_name: agent_name,
+      title: normalize_session_title(title)
     }
   end
+end
+
+SESSION_TITLE_MAX = 80
+
+# One-line, length-capped task title (card title or first words of a message).
+def normalize_session_title(title)
+  text = title.to_s.gsub(/\s+/, " ").strip
+  return nil if text.empty?
+
+  text.length > SESSION_TITLE_MAX ? "#{text[0, SESSION_TITLE_MAX - 1]}…" : text
 end
 
 # --- Session supersede (Channel follow-up within window kills previous run) ---
