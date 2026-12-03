@@ -72,6 +72,17 @@ class TestSessions < Minitest::Test
     end
   end
 
+  def test_register_session_stores_normalized_title
+    register_session("card-title", Process.pid, title: "  Fix the\n  panel  ")
+    assert_equal "Fix the panel", ACTIVE_SESSIONS["card-title"][:title]
+  end
+
+  def test_normalize_session_title_truncates_and_blanks
+    assert_nil normalize_session_title("   ")
+    assert_nil normalize_session_title(nil)
+    assert_equal SESSION_TITLE_MAX, normalize_session_title("a" * 200).length
+  end
+
   def test_session_active_cleans_up_dead_process
     register_session("card-456", 999_999_999, agent_name: "Sherlock")
     refute session_active?("card-456")
