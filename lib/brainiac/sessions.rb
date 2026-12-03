@@ -169,7 +169,8 @@ else
   (uptime - start_seconds).to_i.clamp(0, Float::INFINITY).to_i
 end
 
-def register_session(card_key, pid, log_file: nil, message_id: nil, channel_id: nil, supersede_key: nil, draft_files: nil, agent_name: nil, title: nil)
+def register_session(card_key, pid, log_file: nil, message_id: nil, channel_id: nil, supersede_key: nil, draft_files: nil,
+                      agent_name: nil, title: nil)
   ACTIVE_SESSIONS_MUTEX.synchronize do
     ACTIVE_SESSIONS[card_key] = {
       pid: pid, started_at: Time.now, log_file: log_file,
