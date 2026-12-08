@@ -7,6 +7,15 @@ require "shellwords"
 require "openssl"
 CLI_PROVIDERS_DIR = File.join(BRAINIAC_DIR, "cli-providers")
 
+# An absolute binary path that no longer exists (e.g. a stale mise command-wrapper) would make
+# spawn fail with ENOENT. Fall back to the bare name so PATH lookup finds the current install.
+def resolve_cli_binary(binary)
+  return binary unless binary.is_a?(String) && binary.start_with?("/") && !File.exist?(binary)
+
+  LOG.warn "CLI binary #{binary} not found — falling back to PATH lookup for #{File.basename(binary)}"
+  File.basename(binary)
+end
+
 # Load a CLI provider config from ~/.brainiac/cli-providers/<name>.json.
 # Returns a hash with normalized keys, or {} if not found.
 def load_cli_provider(provider_name)
@@ -17,7 +26,7 @@ def load_cli_provider(provider_name)
 
   raw = JSON.parse(File.read(provider_file))
   config = {
-    "agent_cli" => raw["binary"],
+    "agent_cli" => resolve_cli_binary(raw["binary"]),
     "agent_cli_args" => raw["default_args"],
     "agent_model_flag" => raw["model_flag"],
     "agent_model" => raw["agent_model"],
