@@ -783,6 +783,8 @@ Channel mappings and authorization are stored in `~/.brainiac/discord.json`:
 
 Run `brainiac token` to generate one and save it to `brainiac.json` (`brainiac token --rotate` replaces it), then `brainiac restart`.
 
+Agents can flag a broken environment themselves. Every session is told about `brainiac report "<what is broken>"`, for things like an expired token, a missing binary, or a tool that fails on launch. Each report is appended to `~/.brainiac/environment-reports.jsonl`, and the first report of a given problem is sent to the `"report"` entry under `notifications` (or `"default"` if there is none). The same problem reported again within a day is logged but not sent again. `brainiac report --list` shows the last 20.
+
 Refused attempts are logged as `[Security]`. To also be told about them, set the `NOTIFICATION_COMMAND` env var (for example `notify-send`) or add a `"security"` entry under `notifications`. Alerts are limited to one per ten minutes per kind.
 
 `user_mappings` maps display names to Discord user IDs. This serves two purposes: agents use it to format proper `<@ID>` mentions (plain text `@Name` doesn't work in Discord), and the bot recognition system uses it to identify remote agent bots running on other machines. Add humans, remote agents, and anyone else the agents might need to mention. Get IDs by enabling Developer Mode in Discord and right-clicking a user.

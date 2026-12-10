@@ -122,6 +122,15 @@ PROMPT_CORE = <<~PROMPT
   Read at most 4-5 images per tool call. Summarize what you saw before reading more.
   Loading too many images at once can exceed the API request size limit and crash your session.
 
+  ## Reporting a Broken Environment
+  Your session runs unattended, so nobody sees a problem you quietly work around. When something
+  outside your task is broken or missing and will hit other sessions too (an expired token, a missing
+  binary, a tool that fails on launch, a permission you should have), run:
+  `brainiac report "<what's broken, and the command or error that showed it>"`
+  It is one-way: the report is logged and passed to the people who run this machine, and nobody
+  replies during your run, so carry on with what you can still do. Problems with the task itself
+  belong in your response, not in a report.
+
 PROMPT
 
 # ---------------------------------------------------------------------------

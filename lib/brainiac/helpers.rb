@@ -958,7 +958,7 @@ def run_agent(prompt, project_config:, chdir: nil, log_name: "agent", model: nil
   # Profile env (named bundle, e.g. an alternate kiro-cli account) layers between
   # agent env and the explicit `env:` passed in. An explicitly-requested profile
   # wins over agent env; the default profile is only a fallback. See profiles.rb.
-  spawn_env = profile_spawn_env(agent_env_for(agent_name), profile).merge(env)
+  spawn_env = session_identity_env(agent_name, log_name, profile_spawn_env(agent_env_for(agent_name), profile)).merge(env)
 
   # For providers that use settings_model_cmd instead of a --model flag (e.g. kiro-cli,
   # which requires `kiro-cli settings chat.defaultModel <name>`), apply the model to
@@ -994,6 +994,12 @@ def run_agent(prompt, project_config:, chdir: nil, log_name: "agent", model: nil
            "model: #{model || "default"}), tail -f #{log_file}"
 
   [pid, log_file]
+end
+
+# Adds the env vars that tell tools the agent runs which session they are in
+# (`brainiac report` reads them) underneath the agent's own env.
+def session_identity_env(agent_name, session, agent_env = {})
+  { "BRAINIAC_AGENT" => agent_name, "BRAINIAC_SESSION" => session }.compact.transform_values(&:to_s).merge(agent_env)
 end
 
 # stream_args (e.g. claude's --output-format stream-json) only apply to run_agent, where
