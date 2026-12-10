@@ -143,6 +143,20 @@ post "/api/reload" do
     users: USER_REGISTRY["users"].size, profiles: PROFILES.keys }.to_json
 end
 
+# --- Environment reports (`brainiac report`) ---
+
+post "/api/report" do
+  content_type :json
+  request.body.rewind
+  payload = JSON.parse(request.body.read)
+  result = record_environment_report(payload["message"], agent: payload["agent"], session: payload["session"], cwd: payload["cwd"])
+  halt 400, { error: "message is required" }.to_json unless result[:recorded]
+
+  result.merge(reply: ENVIRONMENT_REPORT_REPLY).to_json
+rescue JSON::ParserError
+  halt 400, { error: "invalid JSON" }.to_json
+end
+
 # --- Agents & Roles ---
 
 get "/api/agents" do

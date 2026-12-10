@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Multi-machine support through a `brainiac-hub`. With a `hub` block in `brainiac.json`, the server checks in with the hub, runs a tunnel (or reports a fixed public URL), acknowledges hub deliveries before running them, and only the leader machine runs cron and the Discord gateways. New `brainiac hub` and `brainiac machines` commands, new `:hub_leader_acquired` / `:hub_leader_lost` hooks. Off unless configured. See `docs/multi-machine.md`.
+- `brainiac report "<what is broken>"`: a one-way channel for unattended agents to flag a broken environment (expired token, missing binary, tool that fails on launch). Reports are appended to `~/.brainiac/environment-reports.jsonl`; the first report of a problem goes to the `report` notification target (falling back to `default`), repeats within a day are logged only. PROMPT_CORE and the cron prompts tell agents when to use it. Sessions now get `BRAINIAC_AGENT` and `BRAINIAC_SESSION` in their environment. `brainiac report --list` shows recent reports.
 
 ## 0.9.2 — 2026-11-02
 

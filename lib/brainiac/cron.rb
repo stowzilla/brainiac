@@ -416,6 +416,8 @@ def build_cron_prompt(job, project)
       Your response will be automatically posted.
 
       #{prompt}
+
+      #{CRON_REPORT_HINT}
     PROMPT
 
     { response_file: draft_file, meta_file: meta_file, full_prompt: full_prompt }
@@ -433,11 +435,16 @@ def build_cron_prompt(job, project)
       Write your response to: #{response_file}
 
       #{prompt}
+
+      #{CRON_REPORT_HINT}
     PROMPT
 
     { response_file: response_file, meta_file: nil, full_prompt: full_prompt }
   end
 end
+
+CRON_REPORT_HINT = "If something in the environment is broken (an expired token, a missing binary), run " \
+                   "`brainiac report \"<what's broken>\"` so the people who run this machine hear about it, then carry on."
 
 # Handle post-execution: extract response from log, update job state
 def handle_cron_completion(job, project, agent_name, agent_config_name, log_file, response_file, meta_file)
@@ -564,8 +571,7 @@ def execute_cron_job(job)
 
   LOG.info "[Cron] Dispatching job #{job[:id]} with #{agent_name}, tail -f #{log_file}"
 
-  spawn_env = agent_env_for(agent_name)
-  LOG.info "[Cron] Injecting #{spawn_env.size} env var(s) for agent #{agent_name}" unless spawn_env.empty?
+  spawn_env = session_identity_env(agent_name, "cron-#{job[:id]}", agent_env_for(agent_name))
 
   pid = spawn(spawn_env, *cmd,
               chdir: project["repo_path"],

@@ -10,7 +10,8 @@
 #   "notifications": {
 #     "deploy": { "channel": "discord", "target": "channel-id-123" },
 #     "cron": { "channel": "discord", "target": "channel-id-456" },
-#     "restart": { "channel": "discord", "target": "channel-id-789" }
+#     "restart": { "channel": "discord", "target": "channel-id-789" },
+#     "report": { "channel": "discord", "target": "channel-id-012" }
 #   }
 #
 # Plugins register handlers:
@@ -93,4 +94,65 @@ end
 # Convenience: send a restart notification.
 def notify_restart(message)
   send_notification(:restart, message)
+end
+
+# --- Environment reports from agents (`brainiac report`) ---
+#
+# Sessions run unattended, so an agent that hits a broken environment (expired token,
+# missing binary, a tool that fails on launch) has nobody to tell. `brainiac report`
+# gives it a one-way channel: every report is appended to a log file, and the first
+# report of a given problem is sent to the "report" notification target (falling back
+# to "default"). Repeats within ENVIRONMENT_REPORT_INTERVAL are logged but not re-sent,
+# because several sessions usually trip over the same problem.
+
+ENVIRONMENT_REPORT_INTERVAL = 86_400
+ENVIRONMENT_REPORT_MAX_LENGTH = 1000
+ENVIRONMENT_REPORTS = { mutex: Mutex.new, sent: {} }.freeze
+# The reply is fixed so the agent knows no answer is coming and keeps working.
+ENVIRONMENT_REPORT_REPLY = "Recorded. Nobody will answer during this run, so carry on with what you can still do."
+
+def environment_report_log_file
+  File.join(BRAINIAC_DIR, "environment-reports.jsonl")
+end
+
+# Record a report and notify once per distinct problem. Returns a hash with
+# :recorded, :duplicate and :notified.
+def record_environment_report(message, agent: nil, session: nil, cwd: nil, now: Time.now)
+  text = message.to_s.gsub(/\s+/, " ").strip[0, ENVIRONMENT_REPORT_MAX_LENGTH].to_s
+  return { recorded: false, duplicate: false, notified: false } if text.empty?
+
+  duplicate = environment_report_duplicate?(text, now.to_i)
+  notified = !duplicate && send_notification(:report, environment_report_notice(text, agent: agent, session: session, cwd: cwd))
+  append_environment_report(at: now.iso8601, agent: agent, session: session, cwd: cwd, message: text,
+                            duplicate: duplicate, notified: notified)
+  LOG.warn "[Report] #{agent || "unknown agent"}: #{text}#{" (repeat, not re-sent)" if duplicate}"
+  { recorded: true, duplicate: duplicate, notified: notified }
+end
+
+# True when the same problem was already reported inside the interval. Digits are ignored
+# so the same failure with a different pid, port or timestamp counts as one problem.
+def environment_report_duplicate?(text, now)
+  key = text.downcase.gsub(/\d+/, "#")
+  ENVIRONMENT_REPORTS[:mutex].synchronize do
+    last = ENVIRONMENT_REPORTS[:sent][key]
+    next true if last && now - last < ENVIRONMENT_REPORT_INTERVAL
+
+    ENVIRONMENT_REPORTS[:sent][key] = now
+    false
+  end
+end
+
+# The text comes from an agent and is posted by a bot. A zero-width space after each "@"
+# keeps it from mentioning anyone, since a mention of another agent would dispatch it.
+def environment_report_notice(text, agent: nil, session: nil, cwd: nil)
+  origin = [agent || "An agent", session && "(#{session})"].compact.join(" ")
+  notice = "🛠️ **Environment report** from #{origin}\n#{text}"
+  notice += "\nWorking directory: `#{cwd}`" if cwd
+  notice.gsub("@", "@​")
+end
+
+def append_environment_report(entry)
+  File.open(environment_report_log_file, "a") { |f| f.puts(JSON.generate(entry)) }
+rescue StandardError => e
+  LOG.error "[Report] Could not write #{environment_report_log_file}: #{e.message}"
 end

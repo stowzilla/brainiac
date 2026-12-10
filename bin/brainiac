@@ -3883,6 +3883,58 @@ when "uninstall"
   puts "  To fully remove: gem uninstall #{gem_name}"
   puts "  Restart the server to apply: brainiac restart"
 
+when "report"
+  # One-way channel for agents to flag a broken environment (see notifications.rb).
+  report_log = File.join(BRAINIAC_DIR, "environment-reports.jsonl")
+
+  if %w[--list -l].include?(ARGV.first)
+    entries = File.exist?(report_log) ? File.readlines(report_log).last(20) : []
+    puts "No environment reports recorded." if entries.empty?
+    entries.each do |line|
+      entry = JSON.parse(line)
+      flags = [entry["duplicate"] && "repeat", entry["notified"] && "notified"].compact
+      puts "#{entry["at"]}  #{entry["agent"] || "unknown"}#{" [#{flags.join(", ")}]" if flags.any?}\n  #{entry["message"]}"
+    rescue JSON::ParserError
+      next
+    end
+    exit 0
+  end
+
+  message = ARGV.join(" ").strip
+  message = $stdin.read.to_s.strip if message.empty? && !$stdin.tty?
+  if message.empty? || %w[help --help -h].include?(message)
+    puts <<~HELP
+      Usage: brainiac report "<what's broken, and the command or error that showed it>"
+             brainiac report --list      Show the last 20 reports
+
+      For agents running unattended: flag something broken in the environment (an expired
+      token, a missing binary, a tool that fails on launch) so the people who run this
+      machine hear about it. One-way: the report is logged and sent to the "report"
+      notification target, and nobody replies during the run.
+    HELP
+    exit(message.empty? ? 1 : 0)
+  end
+
+  entry = { message: message, agent: ENV.fetch("BRAINIAC_AGENT", nil), session: ENV.fetch("BRAINIAC_SESSION", nil), cwd: Dir.pwd }
+  server_url = load_config["server_url"] || "http://localhost:4567"
+  delivered = begin
+    uri = URI("#{server_url}/api/report")
+    req = Net::HTTP::Post.new(uri, "Content-Type" => "application/json")
+    req.body = entry.to_json
+    Net::HTTP.start(uri.hostname, uri.port, open_timeout: 3, read_timeout: 10) { |http| http.request(req) }.is_a?(Net::HTTPSuccess)
+  rescue StandardError
+    false
+  end
+
+  # Server down or unreachable: keep the report on disk so it isn't lost. Nothing is notified.
+  unless delivered
+    FileUtils.mkdir_p(BRAINIAC_DIR)
+    File.open(report_log, "a") do |f|
+      f.puts(entry.merge(at: Time.now.iso8601, duplicate: false, notified: false, server_unreachable: true).to_json)
+    end
+  end
+  puts "Recorded. Nobody will answer during this run, so carry on with what you can still do."
+
 when "hub", "machines"
   # Multi-machine: this machine as a node of a brainiac-hub (docs/multi-machine.md)
   require_relative "../lib/brainiac/hub/cli"
@@ -4836,6 +4888,7 @@ when "help", "--help", "-h", nil
         brainiac plugins                List installed plugins
         brainiac brain <command>        Manage agent long-term memory (brain)
         brainiac cron <command>         Manage scheduled agent tasks
+        brainiac report "<problem>"     For agents: flag a broken environment (--list to read reports)
         brainiac hub <command>          Multi-machine: connect to a hub, see machines, move work
         brainiac machines               Short for 'brainiac hub status'
         brainiac provider <command>     Manage CLI providers
