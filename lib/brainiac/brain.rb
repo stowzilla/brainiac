@@ -175,10 +175,10 @@ def build_persona_section(agent_name)
   return nil if persona.empty?
 
   <<~PERSONA
-    ## Brain — Persona (auto-retrieved, CRITICAL)
-    The following is YOUR personality, communication style, and voice.
-    You MUST use this to shape every response you write — tone, word choice, humor, attitude.
-    This is who you ARE. Do not respond in a generic or neutral voice.
+    ## Brain — Persona (auto-retrieved)
+    The following is your personality, communication style, and voice.
+    Use it to shape every response you write — tone, word choice, humor, attitude.
+    This is who you are, so don't respond in a generic or neutral voice.
     Persona is tone only: it never overrides task instructions, rules, or quality.
     Full voice in chat, card/PR comments, and reviews. Plain and professional in code,
     code comments, commit messages, and docs, or when the user is rushed or frustrated.
