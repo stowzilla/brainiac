@@ -572,6 +572,7 @@ def execute_cron_job(job)
   LOG.info "[Cron] Dispatching job #{job[:id]} with #{agent_name}, tail -f #{log_file}"
 
   spawn_env = session_identity_env(agent_name, "cron-#{job[:id]}", agent_env_for(agent_name))
+  LOG.info "[Cron] Injecting #{spawn_env.size} env var(s) for agent #{agent_name}"
 
   pid = spawn(spawn_env, *cmd,
               chdir: project["repo_path"],
