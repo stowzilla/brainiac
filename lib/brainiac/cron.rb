@@ -443,6 +443,13 @@ def build_cron_prompt(job, project)
   end
 end
 
+# Agent env plus the session identity vars `brainiac report` reads.
+def cron_spawn_env(job, agent_name)
+  spawn_env = session_identity_env(agent_name, "cron-#{job[:id]}", agent_env_for(agent_name))
+  LOG.info "[Cron] Injecting #{spawn_env.size} env var(s) for agent #{agent_name}"
+  spawn_env
+end
+
 CRON_REPORT_HINT = "If something in the environment is broken (an expired token, a missing binary), run " \
                    "`brainiac report \"<what's broken>\"` so the people who run this machine hear about it, then carry on."
 
@@ -571,8 +578,7 @@ def execute_cron_job(job)
 
   LOG.info "[Cron] Dispatching job #{job[:id]} with #{agent_name}, tail -f #{log_file}"
 
-  spawn_env = session_identity_env(agent_name, "cron-#{job[:id]}", agent_env_for(agent_name))
-  LOG.info "[Cron] Injecting #{spawn_env.size} env var(s) for agent #{agent_name}"
+  spawn_env = cron_spawn_env(job, agent_name)
 
   pid = spawn(spawn_env, *cmd,
               chdir: project["repo_path"],
