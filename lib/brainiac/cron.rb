@@ -412,8 +412,8 @@ def build_cron_prompt(job, project)
       Project: #{job[:project]}
       Source directory: #{project["repo_path"]}
 
-      Write your response to #{draft_file}. It is posted automatically from that file,
-      and anything you only print to stdout is never delivered.
+      Write your response to #{draft_file}. That file is what gets posted,
+      so put the whole response there rather than on stdout.
 
       #{prompt}
     PROMPT
