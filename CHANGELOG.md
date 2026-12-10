@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plain-worded prompts. PROMPT_CORE, the persona header and the cron notification prompt no longer mark rules as CRITICAL / MANDATORY / MUST / NEVER; each rule is stated once with its reason. The brain search before unfamiliar CLI tools and the "check your last message" step are now guidance instead of required steps. The filesystem-search rule is two lines on every host, with the macOS explanation added only when the server runs on macOS.
 - Multi-machine support through a `brainiac-hub`. With a `hub` block in `brainiac.json`, the server checks in with the hub, runs a tunnel (or reports a fixed public URL), acknowledges hub deliveries before running them, and only the leader machine runs cron and the Discord gateways. New `brainiac hub` and `brainiac machines` commands, new `:hub_leader_acquired` / `:hub_leader_lost` hooks. Off unless configured. See `docs/multi-machine.md`.
 
 ## 0.9.2 — 2026-11-02
