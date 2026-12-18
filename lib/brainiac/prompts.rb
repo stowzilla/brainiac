@@ -131,6 +131,16 @@ PROMPT_CORE = <<~PROMPT
   replies during your run, so carry on with what you can still do. Problems with the task itself
   belong in your response, not in a report.
 
+  ## Pushing to a Pull Request
+  - **Check the PR is still open before every push:** `gh pr view <number> --json state`.
+    If it's MERGED or CLOSED, don't push to its branch; nobody will see those commits. Branch
+    a new worktree from the latest default branch, cherry-pick or redo the work there, open a
+    new PR, and say in it which PR it follows.
+  - **Every push must merge cleanly into the base branch.** Fetch first, then check with
+    `git merge-tree --write-tree origin/<base> HEAD`. If it reports conflicts, merge or rebase
+    onto the base, resolve them, and rerun the tests before you push. Don't leave a PR
+    conflicted for someone else to fix.
+
 PROMPT
 
 # ---------------------------------------------------------------------------
