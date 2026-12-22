@@ -997,7 +997,7 @@ def run_agent(prompt, project_config:, chdir: nil, log_name: "agent", model: nil
     output_file: output_file, resolved: resolved, minted_session_id: minted_session_id,
     head_before: head_before, status_before: status_before,
     project_key_for_restart: project_key_for_restart, model: model, started_at: started_at,
-    profile: effective_profile_name(profile), spawn_env: spawn_env
+    profile: effective_profile_name(profile), requested_profile: profile
   )
 
   LOG.info "#{resolved["agent_cli"]} started (pid: #{pid}, agent: #{agent_config_name || "default"}, " \
@@ -1459,8 +1459,9 @@ end
 def capture_session_id_if_possible(ctx)
   return unless ctx[:resolved] && ctx[:chdir]
 
-  capture_cli_session_id(resolved: ctx[:resolved], chdir: ctx[:chdir], minted_session_id: ctx[:minted_session_id],
-                         env: ctx[:spawn_env] || {})
+  # The same agent + profile env the run was spawned with, so the list comes from its account.
+  env = profile_spawn_env(agent_env_for(ctx[:agent_name]), ctx[:requested_profile])
+  capture_cli_session_id(resolved: ctx[:resolved], chdir: ctx[:chdir], minted_session_id: ctx[:minted_session_id], env: env)
 end
 
 # Notify plugins of a crashed agent session (non-zero exit, not signaled).
