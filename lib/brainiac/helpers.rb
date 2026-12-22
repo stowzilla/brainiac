@@ -824,23 +824,33 @@ end
 # Returns true if the CLI supports resume AND a prior session exists in the working directory.
 # When this returns false, plugins should use render_prompt with thread history as card_context
 # so the agent gets full context even though this is a follow-up message.
-def resume_viable?(project_config:, cli_provider: nil, agent_name: nil, chdir: nil)
+def resume_viable?(project_config:, cli_provider: nil, agent_name: nil, chdir: nil, profile: nil)
   resolved = resolve_project_cli_config(project_config, cli_provider_override: cli_provider, agent_name: agent_name)
   chdir ||= resolved["repo_path"]
   return false if cli_switched_since_last_run?(chdir, resolved["agent_cli"])
-  return stored_cli_session_viable?(resolved, chdir) if resolved["resume_id_flag"]
+  return stored_cli_session_viable?(resolved, chdir, env: session_lookup_env(agent_name, profile, chdir)) if resolved["resume_id_flag"]
   return false unless resolved["resume_flag"] || resolved["resume_args"]
 
   prior_session_exists?(chdir, resolved["agent_cli"], session_dir: resolved["session_dir"])
 end
 
+# The env the next dispatch in chdir will run under, as far as session storage goes:
+# the agent's env with the profile on top (the one asked for, else the work item's
+# stored one). A profile can point the CLI at another account's home, and a session
+# only exists in the account that ran it, so session lookups must use the same env.
+def session_lookup_env(agent_name, profile, chdir)
+  profile ||= find_work_item_by_worktree(chdir)&.last&.dig("overrides", "profile")
+  profile_spawn_env(agent_env_for(agent_name), profile)
+end
+
 # True when this CLI resumes by session id AND the work item has a still-existing id.
-def stored_cli_session_viable?(resolved, chdir)
+# env is the env the resumed run will get: the id must exist in that account.
+def stored_cli_session_viable?(resolved, chdir, env: {})
   session_id = cli_session_id_for(agent_cli: resolved["agent_cli"], worktree: chdir)
   return false if session_id.to_s.empty?
   return true unless resolved["session_list_command"]
 
-  sessions = list_cli_sessions(resolved["session_list_command"], **session_list_fields(resolved))
+  sessions = list_cli_sessions(resolved["session_list_command"], env: env, chdir: chdir, **session_list_fields(resolved))
   return false unless sessions
 
   sessions.any? { |s| s["id"] == session_id }
@@ -987,7 +997,7 @@ def run_agent(prompt, project_config:, chdir: nil, log_name: "agent", model: nil
     output_file: output_file, resolved: resolved, minted_session_id: minted_session_id,
     head_before: head_before, status_before: status_before,
     project_key_for_restart: project_key_for_restart, model: model, started_at: started_at,
-    profile: effective_profile_name(profile)
+    profile: effective_profile_name(profile), spawn_env: spawn_env
   )
 
   LOG.info "#{resolved["agent_cli"]} started (pid: #{pid}, agent: #{agent_config_name || "default"}, " \
@@ -1306,8 +1316,12 @@ def session_list_fields(resolved)
   }
 end
 
-def list_cli_sessions(command, **fields)
-  stdout, stderr, status = Open3.capture3(command)
+# Runs the provider's session list command under env and in chdir, the way the agent
+# itself ran: a profile's env selects the account, and some CLIs (kiro) list only the
+# sessions of the directory they are run from.
+def list_cli_sessions(command, env: {}, chdir: nil, **fields)
+  options = chdir && File.directory?(chdir) ? { chdir: chdir } : {}
+  stdout, stderr, status = Open3.capture3(env || {}, command, **options)
   unless status.success?
     LOG.warn "[Session] session_list_command failed (exit #{status.exitstatus}): #{stderr.strip}"
     return nil
@@ -1318,6 +1332,8 @@ end
 
 # Most recently updated session whose directory matches chdir.
 # If no session has a directory (CLI already scoped the list to cwd), pick the newest overall.
+# If sessions do name directories and none is chdir, there is no session for chdir: nil,
+# never another directory's session.
 def select_session_id_for_directory(sessions, chdir)
   return nil if sessions.nil? || sessions.empty?
 
@@ -1327,6 +1343,8 @@ def select_session_id_for_directory(sessions, chdir)
   if chdir
     target = path_for_compare(chdir)
     matching = with_ids.select { |session| session["directory"] && path_for_compare(session["directory"]) == target }
+    return nil if matching.empty? && with_ids.any? { |session| session["directory"] }
+
     with_ids = matching unless matching.empty?
   end
 
@@ -1336,14 +1354,14 @@ end
 
 # After a run, remember the CLI session id on the work item so later dispatches
 # can pass --session/--resume-id <id> instead of continuing whichever session was last globally.
-def capture_cli_session_id(resolved:, chdir:, minted_session_id: nil)
+def capture_cli_session_id(resolved:, chdir:, minted_session_id: nil, env: {})
   if minted_session_id
     update_work_item_cli_session(agent_cli: resolved["agent_cli"], session_id: minted_session_id, worktree: chdir)
     return
   end
   return unless resolved["session_list_command"] && resolved["resume_id_flag"]
 
-  sessions = list_cli_sessions(resolved["session_list_command"], **session_list_fields(resolved))
+  sessions = list_cli_sessions(resolved["session_list_command"], env: env, chdir: chdir, **session_list_fields(resolved))
   session_id = select_session_id_for_directory(sessions, chdir)
   unless session_id
     LOG.info "[Session] No CLI session found for #{chdir}"
@@ -1441,7 +1459,8 @@ end
 def capture_session_id_if_possible(ctx)
   return unless ctx[:resolved] && ctx[:chdir]
 
-  capture_cli_session_id(resolved: ctx[:resolved], chdir: ctx[:chdir], minted_session_id: ctx[:minted_session_id])
+  capture_cli_session_id(resolved: ctx[:resolved], chdir: ctx[:chdir], minted_session_id: ctx[:minted_session_id],
+                         env: ctx[:spawn_env] || {})
 end
 
 # Notify plugins of a crashed agent session (non-zero exit, not signaled).

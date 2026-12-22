@@ -1298,6 +1298,72 @@ class TestHelpers < Minitest::Test
     end
   end
 
+  def test_select_session_id_for_directory_never_borrows_another_directory
+    sessions = [{ "id" => "ses_elsewhere", "directory" => "/tmp/some-other-dir", "updated" => 99 }]
+    assert_nil select_session_id_for_directory(sessions, "/tmp/card-wt")
+  end
+
+  # A fake kiro: lists the sessions of the account in KIRO_HOME for the directory it runs in.
+  def write_fake_session_lister(dir)
+    script = File.join(dir, "list-sessions")
+    File.write(script, <<~SH)
+      #!/bin/sh
+      id=$(cat "$KIRO_HOME/session-id" 2>/dev/null)
+      if [ -n "$id" ]; then
+        printf '[{"cwd":"%s","sessions":[{"sessionId":"%s","updatedAt":"2026-12-22T14:46:42Z"}]}]' "$(pwd -P)" "$id"
+      else
+        printf '[{"cwd":"%s","sessions":[]}]' "$(pwd -P)"
+      fi
+    SH
+    FileUtils.chmod(0o755, script)
+    script
+  end
+
+  def with_profile_accounts
+    FileUtils.rm_f(WORK_ITEM_MAP_FILE)
+    saved = PROFILES.dup
+    Dir.mktmpdir do |dir|
+      worktree = File.join(dir, "wt")
+      default_home = File.join(dir, "default-home")
+      other_home = File.join(dir, "other-home")
+      [worktree, default_home, other_home].each { |d| FileUtils.mkdir_p(d) }
+      PROFILES.replace("main" => { "env" => { "KIRO_HOME" => default_home }, "default" => true },
+                       "other" => { "env" => { "KIRO_HOME" => other_home } })
+      resolved = { "agent_cli" => "kiro-cli", "resume_id_flag" => "--resume-id",
+                   "session_list_command" => write_fake_session_lister(dir),
+                   "session_id_field" => "sessionId", "session_directory_field" => "cwd",
+                   "session_updated_field" => "updatedAt" }
+      register_work_item(branch: "profile-sessions", worktree: worktree, project: "brainiac", agent: "Galen")
+      yield worktree, default_home, other_home, resolved
+    end
+  ensure
+    PROFILES.replace(saved)
+  end
+
+  def test_capture_cli_session_id_lists_under_the_run_env_and_directory
+    with_profile_accounts do |worktree, default_home, other_home, resolved|
+      File.write(File.join(default_home, "session-id"), "sess_default_account")
+      File.write(File.join(other_home, "session-id"), "sess_other_account")
+
+      capture_cli_session_id(resolved: resolved, chdir: worktree, env: { "KIRO_HOME" => other_home })
+
+      assert_equal "sess_other_account", cli_session_id_for(agent_cli: "kiro-cli", worktree: worktree)
+    end
+  end
+
+  def test_stored_session_is_not_viable_in_another_profiles_account
+    with_profile_accounts do |worktree, _default_home, other_home, resolved|
+      File.write(File.join(other_home, "session-id"), "sess_other_account")
+      update_work_item_cli_session(agent_cli: "kiro-cli", session_id: "sess_other_account", worktree: worktree)
+
+      refute stored_cli_session_viable?(resolved, worktree, env: session_lookup_env("Galen", nil, worktree))
+      assert stored_cli_session_viable?(resolved, worktree, env: session_lookup_env("Galen", "other", worktree))
+
+      update_work_item_overrides(branch: "profile-sessions", profile: "other")
+      assert stored_cli_session_viable?(resolved, worktree, env: session_lookup_env("Galen", nil, worktree))
+    end
+  end
+
   def test_fill_subagent_prompt_renders_provider_tool_and_tiers
     resolved = { "subagents" => { "tool" => "Agent", "models" => { "research" => "haiku" },
                                   "usage" => ["Pass `model` to pick the tier."] } }
